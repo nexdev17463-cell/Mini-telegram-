@@ -1,0 +1,68 @@
+name: Run QR Login Bot
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: qr-bot
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355   # hard cap under GitHub's 360-min limit
+
+    env:
+      BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+      API_ID: ${{ secrets.API_ID }}
+      API_HASH: ${{ secrets.API_HASH }}
+      SESSION_KEY: ${{ secrets.SESSION_KEY }}
+      OWNER_ID: ${{ secrets.OWNER_ID }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            xvfb x11vnc novnc websockify \
+            libzbar0 ffmpeg libsm6 libxext6 \
+            curl ca-certificates
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python deps
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Install Playwright Chromium
+        run: |
+          playwright install chromium
+          playwright install-deps chromium
+
+      - name: Install cloudflared
+        run: |
+          curl -fsSL \
+            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
+            -o /usr/local/bin/cloudflared
+          chmod +x /usr/local/bin/cloudflared
+          cloudflared --version
+
+      - name: Run bot
+        run: python -m bot.main
+
+      - name: Upload artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bot-debug-${{ github.run_id }}
+          path: |
+            sessions/
+            profiles/
+          retention-days: 1
+          if-no-files-found: ignore
