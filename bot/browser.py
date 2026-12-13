@@ -47,31 +47,32 @@ class WebKBrowser:
         )
         return self._page
 
-    async def capture_qr_token(self, timeout: int = 40) -> str | None:
+    async def capture_qr_token(self, timeout: int = 60) -> str | None:
         if not self._page:
             return None
-        selectors = [
-            ".qr-container canvas",
-            ".qr-container img",
-            "canvas.qr-canvas",
-            ".qr-code canvas",
-            ".qr-code img",
-            "canvas",
-        ]
-        for sel in selectors:
+            
+        # Loop for timeout seconds, taking screenshots and checking for QR or login
+        for _ in range(timeout):
+            # 1. Check if we are already logged in (chat list visible)
             try:
-                await self._page.wait_for_selector(sel, timeout=5000)
-                el = await self._page.query_selector(sel)
-                if not el:
-                    continue
-                png = await el.screenshot()
+                if await self._page.locator(".chatlist, .chat-list, .chatlist-container").count() > 0:
+                    return "ALREADY_LOGGED_IN"
+            except Exception:
+                pass
+
+            # 2. Take full page screenshot and try to decode QR
+            try:
+                png = await self._page.screenshot(full_page=True)
                 token = await asyncio.get_event_loop().run_in_executor(
                     None, self._decode_qr, base64.b64encode(png).decode()
                 )
                 if token:
                     return token
             except Exception:
-                continue
+                pass
+
+            await asyncio.sleep(1)
+
         return None
 
     @staticmethod
@@ -91,13 +92,13 @@ class WebKBrowser:
                 return data.split("token=", 1)[1]
         return None
 
-    async def wait_for_logged_in(self, timeout: int = 60) -> bool:
-        """Detect chat list — Web K shows .chatlist after login."""
+    async def wait_for_logged_in(self, timeout: int = 90) -> bool:
         if not self._page:
             return False
         try:
+            # Look for chat list container
             await self._page.wait_for_selector(
-                "#column-left .chatlist, .chats-container, .chat-list",
+                ".chatlist, .chat-list, .chatlist-container",
                 timeout=timeout * 1000,
             )
             return True
