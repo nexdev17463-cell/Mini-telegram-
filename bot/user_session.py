@@ -20,38 +20,42 @@ class UserRuntime:
         self.public_url: str | None = None
 
     async def open(self, session_string: str, log=print) -> dict:
-        log(f"[slot {self.slot}] starting VNC stack…")
+        await log(f"[slot {self.slot}] starting VNC stack...")
         self.vnc = VNCStack(self.display, self.vnc_port, self.novnc_port)
         await self.vnc.start()
 
-        log(f"[slot {self.slot}] launching Chromium on :{self.display}…")
+        await log(f"[slot {self.slot}] launching Chromium on :{self.display}...")
         self.browser = WebKBrowser(self.user_id, self.display)
         await self.browser.start()
-        await asyncio.sleep(4)
+        await asyncio.sleep(5) # Wait for page to load initially
 
-        log(f"[slot {self.slot}] capturing QR…")
-        token = await self.browser.capture_qr_token(timeout=40)
+        await log(f"[slot {self.slot}] capturing QR...")
+        token = await self.browser.capture_qr_token(timeout=60)
+        
         if not token:
             await self.close()
-            return {"ok": False, "error": "QR token not captured"}
+            return {"ok": False, "error": "QR token not captured (timeout)"}
 
-        log(f"[slot {self.slot}] approving QR via session…")
-        result = await accept_qr_token(session_string, token)
-        if not result["ok"]:
-            await self.close()
-            return {"ok": False, "error": result["error"]}
+        if token != "ALREADY_LOGGED_IN":
+            await log(f"[slot {self.slot}] approving QR via session...")
+            result = await accept_qr_token(session_string, token)
+            if not result["ok"]:
+                await self.close()
+                return {"ok": False, "error": result["error"]}
+        else:
+            await log(f"[slot {self.slot}] session already logged in. Skipping QR.")
 
-        log(f"[slot {self.slot}] waiting for Web K to load chats…")
+        await log(f"[slot {self.slot}] waiting for Web K to load chats (max 90s)...")
         logged_in = await self.browser.wait_for_logged_in(timeout=90)
         if not logged_in:
             await self.close()
             return {"ok": False, "error": "Web K did not reach chat list"}
 
-        log(f"[slot {self.slot}] starting Quick Tunnel…")
+        await log(f"[slot {self.slot}] starting Quick Tunnel...")
         self.tunnel = QuickTunnel(self.novnc_port)
         self.public_url = await self.tunnel.start()
 
-        log(f"[slot {self.slot}] live at {self.public_url}")
+        await log(f"[slot {self.slot}] live at {self.public_url}")
         return {"ok": True, "url": self.public_url}
 
     async def close(self):
