@@ -1,6 +1,6 @@
 # bot/handlers.py
 from pyrogram import Client, filters, enums
-from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
+from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
 from pyrogram.errors import AuthKeyUnregistered, UserDeactivated
 
 from .session_store import (
@@ -167,14 +167,17 @@ def register(app: Client):
                 return
 
             url = result["url"]
+            
+            # FIX: WebAppInfo object use kiya
             keyboard = InlineKeyboardMarkup([[
                 InlineKeyboardButton(
                     "🌐 Open Telegram Web",
-                    web_app={"url": url},
+                    web_app=WebAppInfo(url=url),
                 )
             ]])
+            
             await status.edit_text(
-                "✅ Logged in. Tap below to open Web K.\n\n"
+                "✅ Link generated. Tap below to open Web K.\n\n"
                 f"⚠️ This link is valid only while the current "
                 f"GitHub Actions run is alive (max ~6 hours).",
                 reply_markup=keyboard,
