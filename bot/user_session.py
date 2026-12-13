@@ -48,7 +48,10 @@ class UserRuntime:
         
         await log(f"[slot {self.slot}] starting Quick Tunnel...")
         self.tunnel = QuickTunnel(self.novnc_port)
-        self.public_url = await self.tunnel.start()
+        base_url = await self.tunnel.start()
+
+        # FIX: Append noVNC HTML path and auto-connect parameters
+        self.public_url = f"{base_url}/vnc.html?autoconnect=true&resize=scale&reconnect=true"
 
         await log(f"[slot {self.slot}] live at {self.public_url}")
         return {"ok": True, "url": self.public_url}
