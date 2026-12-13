@@ -27,30 +27,25 @@ class UserRuntime:
         await log(f"[slot {self.slot}] launching Chromium on :{self.display}...")
         self.browser = WebKBrowser(self.user_id, self.display)
         await self.browser.start()
-        await asyncio.sleep(5) # Wait for page to load initially
+        await asyncio.sleep(5)
 
         await log(f"[slot {self.slot}] capturing QR...")
-        token = await self.browser.capture_qr_token(timeout=60)
+        # Timeout 20s is enough. If it's 2FA or loading, we just move on.
+        token = await self.browser.capture_qr_token(timeout=20)
         
         if not token:
-            await self.close()
-            return {"ok": False, "error": "QR token not captured (timeout)"}
-
-        if token != "ALREADY_LOGGED_IN":
+            await log(f"[slot {self.slot}] No QR found (maybe already logged in or 2FA).")
+        elif token != "ALREADY_LOGGED_IN":
             await log(f"[slot {self.slot}] approving QR via session...")
             result = await accept_qr_token(session_string, token)
             if not result["ok"]:
-                await self.close()
-                return {"ok": False, "error": result["error"]}
+                await log(f"[slot {self.slot}] QR approval failed: {result['error']}")
         else:
-            await log(f"[slot {self.slot}] session already logged in. Skipping QR.")
+            await log(f"[slot {self.slot}] session already logged in.")
 
-        await log(f"[slot {self.slot}] waiting for Web K to load chats (max 90s)...")
-        logged_in = await self.browser.wait_for_logged_in(timeout=90)
-        if not logged_in:
-            await self.close()
-            return {"ok": False, "error": "Web K did not reach chat list"}
-
+        # Give Web K a moment to transition (to chat list OR to 2FA password screen)
+        await asyncio.sleep(5)
+        
         await log(f"[slot {self.slot}] starting Quick Tunnel...")
         self.tunnel = QuickTunnel(self.novnc_port)
         self.public_url = await self.tunnel.start()
